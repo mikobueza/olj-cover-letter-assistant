@@ -223,7 +223,7 @@ test('end-to-end OLJ Cover Letter Assistant workflow, IndexedDB persistence, pro
   await revInput.press('Enter');
   await expect(editorTextarea).toContainText('Revised draft');
 
-  await page.getByRole('button', { name: /Evaluate/i }).first().click();
+  await page.getByRole('button', { name: /Run Independent Quality & Factual Audit/i }).click();
   await expect(page.getByText('Ready for Human Review')).toBeVisible();
 
   // 6. Update Candidate Profile and verify Outdated indicator persists across reload
