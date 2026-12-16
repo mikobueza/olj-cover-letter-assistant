@@ -1,12 +1,15 @@
-import { GoogleGenAI, type Schema } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, type Schema } from '@google/genai';
 import type { ZodType } from 'zod';
 import type { AISettings } from '../../src/types/index.js';
 import { redactSensitiveText } from '../middleware/security.js';
 import type { PromptPayload } from '../prompts/index.js';
 
-export const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
 
 export const SUPPORTED_GEMINI_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-4-carbon',
+  'gemini-4-neon',
   'gemini-2.5-flash',
   'gemini-2.5-pro',
   'gemini-2.5-flash-lite',
@@ -19,7 +22,7 @@ const MAX_CONCURRENT_REQUESTS = Math.max(
 
 const DEFAULT_TIMEOUT_MS = Math.max(
   1000,
-  Number(process.env.GEMINI_TIMEOUT_MS || 45_000)
+  Number(process.env.GEMINI_TIMEOUT_MS || 120_000)
 );
 
 let activeRequests = 0;
@@ -303,7 +306,7 @@ export async function generateStructured<T>(params: {
   const maxOutputTokens =
     typeof params.settings?.maxOutputTokens === 'number'
       ? Math.min(65536, Math.max(512, params.settings.maxOutputTokens))
-      : 4096;
+      : 16384;
   const timeoutMs = params.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   const ai = params.customRunner ? null : new GoogleGenAI({ apiKey });
@@ -358,6 +361,9 @@ export async function generateStructured<T>(params: {
                 maxOutputTokens,
                 responseMimeType: 'application/json',
                 responseSchema: params.responseSchema,
+                ...(model.startsWith('gemini-4')
+                  ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }
+                  : {}),
                 abortSignal: attemptController.signal,
               },
             });
