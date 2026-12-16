@@ -1293,7 +1293,6 @@ export function App() {
 
           {section === 'candidate-profile' && (
             <CandidateProfileView
-              key={profile.updatedAt}
               profile={profile}
               onSaveProfile={handleProfileUpdate}
               onResetProfile={() =>
