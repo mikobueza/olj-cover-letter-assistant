@@ -18,9 +18,9 @@ const PROFILE_KEY = 'primary-candidate-profile';
 const SETTINGS_STORAGE_KEY = 'olj-assistant-ai-settings';
 
 export const DEFAULT_AI_SETTINGS: AISettings = {
-  model: 'gemini-2.5-flash',
+  model: 'gemini-4-hydrogen',
   temperature: 0.4,
-  maxOutputTokens: 4096,
+  maxOutputTokens: 16384,
   defaultLength: 'Standard',
   defaultTone: 'Professional',
   customApiKey: '',
