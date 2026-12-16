@@ -24,6 +24,9 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
   const [saved, setSaved] = useState(false);
 
   const modelChoices = health?.supportedModels ?? [
+    'gemini-4-hydrogen',
+    'gemini-4-carbon',
+    'gemini-4-neon',
     'gemini-2.5-flash',
     'gemini-2.5-pro',
     'gemini-2.5-flash-lite',
@@ -118,7 +121,7 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
               type="text"
               value={draft.model}
               onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-              placeholder="e.g., gemini-2.5-flash"
+              placeholder="e.g., gemini-4-hydrogen"
               className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-slate-700"
             />
           </div>
