@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Download,
   Plus,
@@ -33,6 +33,15 @@ export const CandidateProfileView: React.FC<CandidateProfileViewProps> = ({
   onExportJson,
 }) => {
   const [draft, setDraft] = useState<CandidateProfile>(profile);
+  const lastSyncedAt = useRef(profile.updatedAt);
+  // Re-sync the draft when the saved profile changes (save, reset, import)
+  // without remounting, so the "Saved!" confirmation state survives.
+  useEffect(() => {
+    if (lastSyncedAt.current !== profile.updatedAt) {
+      lastSyncedAt.current = profile.updatedAt;
+      setDraft(profile);
+    }
+  }, [profile]);
   const [newTechSkill, setNewTechSkill] = useState('');
   const [newTechLevel, setNewTechLevel] =
     useState<ProficiencyLevel>('Not Assessed');
