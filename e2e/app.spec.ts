@@ -189,7 +189,7 @@ test('end-to-end OLJ Cover Letter Assistant workflow, IndexedDB persistence, pro
 
   // 1. Load app and create a new application
   await page.goto('/');
-  await expect(page.getByText('OLJ Cover Letter Assistant').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New Application' })).toBeVisible();
 
   await page.getByRole('button', { name: 'New Application' }).click();
   const postingBox = page.locator('textarea').first();
@@ -199,7 +199,9 @@ test('end-to-end OLJ Cover Letter Assistant workflow, IndexedDB persistence, pro
 
   // 2. Analyze job posting
   await page.getByRole('button', { name: /Step 2: Analyze Job/i }).click();
-  await expect(page.getByRole('heading', { name: 'Remote Data Entry Specialist' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Remote Data Entry Specialist' })
+  ).toBeVisible();
 
   // 3. Generate application strategy
   const strategyBtn = page.getByRole('button', { name: /Generate Strategy/i });
@@ -209,17 +211,16 @@ test('end-to-end OLJ Cover Letter Assistant workflow, IndexedDB persistence, pro
   }
 
   // 4. Proceed to Cover Letter Editor & generate 3 alternatives
-  await page.getByRole('button', { name: /Cover Letter Editor/i }).first().click();
-  await page.getByRole('button', { name: /Generate Cover Letters/i }).click();
-  await expect(page.locator('textarea').first()).toContainText('LEDGER');
+  await page.getByRole('button', { name: 'Cover Letter Editor' }).click();
+  await page.getByRole('button', { name: /Generate 3 Drafts/i }).click();
+  const editorTextarea = page.getByPlaceholder(/Click 'Generate 3 Drafts'/i);
+  await expect(editorTextarea).toContainText('LEDGER');
 
   // 5. Revise and evaluate cover letter
-  const revInput = page.getByPlaceholder(/Ask AI to revise/i);
-  if (await revInput.isVisible()) {
-    await revInput.fill('Tighten the opening');
-    await revInput.press('Enter');
-    await expect(page.locator('textarea').first()).toContainText('Revised draft');
-  }
+  const revInput = page.getByPlaceholder(/Shorten paragraph 2/i);
+  await revInput.fill('Tighten the opening');
+  await revInput.press('Enter');
+  await expect(editorTextarea).toContainText('Revised draft');
 
   await page.getByRole('button', { name: /Evaluate/i }).first().click();
   await expect(page.getByText('Ready for Human Review')).toBeVisible();
@@ -229,6 +230,7 @@ test('end-to-end OLJ Cover Letter Assistant workflow, IndexedDB persistence, pro
   const locationInput = page.locator('input[value*="Pili"]').first();
   await locationInput.fill('Naga City, Camarines Sur, Philippines');
   await page.getByRole('button', { name: /Save Profile/i }).click();
+  await expect(page.getByRole('button', { name: 'Saved!' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Cover Letter Editor' }).click();
   await expect(page.getByText(/Outdated:/i)).toBeVisible();
@@ -241,7 +243,7 @@ test('end-to-end OLJ Cover Letter Assistant workflow, IndexedDB persistence, pro
   // 8. Export JSON backup from Application History
   await page.getByRole('button', { name: 'Application History' }).click();
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: /Export/i }).first().click();
+  await page.getByRole('button', { name: /Export JSON/i }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toContain('olj-assistant-backup');
 
@@ -253,13 +255,8 @@ test('end-to-end OLJ Cover Letter Assistant workflow, IndexedDB persistence, pro
   );
   await page.getByRole('button', { name: /Step 2: Analyze Job/i }).click();
   await page.getByRole('button', { name: 'Application History' }).click();
-  const deleteButtons = page.getByRole('button', { name: /Delete/i });
-  if ((await deleteButtons.count()) > 0) {
-    await deleteButtons.first().click();
-    const confirmDelete = page.getByRole('button', { name: /Confirm/i });
-    if (await confirmDelete.isVisible()) {
-      await confirmDelete.click();
-    }
-  }
+  const deleteBtn = page.getByRole('button', { name: 'Delete application' }).first();
+  await deleteBtn.click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.waitForTimeout(500);
 });
