@@ -189,9 +189,10 @@ test('end-to-end OLJ Cover Letter Assistant workflow, IndexedDB persistence, pro
 
   // 1. Load app and create a new application
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'New Application' })).toBeVisible();
+  const nav = page.getByRole('navigation');
+  await expect(nav.getByRole('button', { name: 'New Application' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'New Application' }).click();
+  await nav.getByRole('button', { name: 'New Application' }).click();
   const postingBox = page.locator('textarea').first();
   await postingBox.fill(
     'We are hiring a Remote Data Entry Specialist with Microsoft Excel skills and 50+ WPM typing. Start your cover letter with LEDGER.'
@@ -211,7 +212,7 @@ test('end-to-end OLJ Cover Letter Assistant workflow, IndexedDB persistence, pro
   }
 
   // 4. Proceed to Cover Letter Editor & generate 3 alternatives
-  await page.getByRole('button', { name: 'Cover Letter Editor' }).click();
+  await nav.getByRole('button', { name: 'Cover Letter Editor' }).click();
   await page.getByRole('button', { name: /Generate 3 Drafts/i }).click();
   const editorTextarea = page.getByPlaceholder(/Click 'Generate 3 Drafts'/i);
   await expect(editorTextarea).toContainText('LEDGER');
@@ -226,22 +227,22 @@ test('end-to-end OLJ Cover Letter Assistant workflow, IndexedDB persistence, pro
   await expect(page.getByText('Ready for Human Review')).toBeVisible();
 
   // 6. Update Candidate Profile and verify Outdated indicator persists across reload
-  await page.getByRole('button', { name: 'Candidate Profile' }).click();
+  await nav.getByRole('button', { name: 'Candidate Profile' }).click();
   const locationInput = page.locator('input[value*="Pili"]').first();
   await locationInput.fill('Naga City, Camarines Sur, Philippines');
   await page.getByRole('button', { name: /Save Profile/i }).click();
   await expect(page.getByRole('button', { name: 'Saved!' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Cover Letter Editor' }).click();
+  await nav.getByRole('button', { name: 'Cover Letter Editor' }).click();
   await expect(page.getByText(/Outdated:/i)).toBeVisible();
 
   // 7. Browser reload confirms IndexedDB persistence & outdated status
   await page.reload();
-  await page.getByRole('button', { name: 'Cover Letter Editor' }).click();
+  await nav.getByRole('button', { name: 'Cover Letter Editor' }).click();
   await expect(page.getByText(/Outdated:/i)).toBeVisible();
 
   // 8. Export JSON backup from Application History
-  await page.getByRole('button', { name: 'Application History' }).click();
+  await nav.getByRole('button', { name: 'Application History' }).click();
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: /Export JSON/i }).click();
   const download = await downloadPromise;
@@ -249,12 +250,12 @@ test('end-to-end OLJ Cover Letter Assistant workflow, IndexedDB persistence, pro
 
   // 9. Delete application while an AI operation is running (no resurrection)
   analyzeDelayMs = 400;
-  await page.getByRole('button', { name: 'New Application' }).click();
+  await nav.getByRole('button', { name: 'New Application' }).click();
   await page.locator('textarea').first().fill(
     'Temporary posting that will be deleted while AI analysis is in flight in the background.'
   );
   await page.getByRole('button', { name: /Step 2: Analyze Job/i }).click();
-  await page.getByRole('button', { name: 'Application History' }).click();
+  await nav.getByRole('button', { name: 'Application History' }).click();
   const deleteBtn = page.getByRole('button', { name: 'Delete application' }).first();
   await deleteBtn.click();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
