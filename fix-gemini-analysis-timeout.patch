@@ -1,0 +1,173 @@
+diff --git a/.env.example b/.env.example
+index c4cf22a..65c4466 100644
+--- a/.env.example
++++ b/.env.example
+@@ -2,7 +2,7 @@
+ GEMINI_API_KEY=your_gemini_api_key_here
+ 
+ # Default Gemini model (configurable in AI Settings UI)
+-GEMINI_MODEL=gemini-2.5-flash
++GEMINI_MODEL=gemini-4-hydrogen
+ 
+ # Backend server port
+ PORT=3001
+@@ -16,7 +16,7 @@ AI_RATE_LIMIT_WINDOW_MS=60000
+ 
+ # Max concurrent in-flight Gemini API requests & timeout (ms)
+ MAX_CONCURRENT_AI_REQUESTS=4
+-GEMINI_TIMEOUT_MS=45000
++GEMINI_TIMEOUT_MS=120000
+ 
+ # Set to true only when deployed behind a trusted reverse proxy (e.g. Nginx/Cloudflare)
+ TRUST_PROXY=false
+diff --git a/README.md b/README.md
+index efae5ce..935316a 100644
+--- a/README.md
++++ b/README.md
+@@ -27,7 +27,7 @@ An AI-powered career application assistant built specifically for **OnlineJobs.p
+ - **Server-Side API Key**: Prefers `GEMINI_API_KEY` in server `.env`. Any optional session key entered in AI Settings is kept in React memory for the current browser session only—never saved to `localStorage`, IndexedDB, or JSON exports.
+ - **Client-Side Gemini Cancellation & Exact-Once Concurrency Accounting**: Connects `AbortController`/`AbortSignal` to `@google/genai` `models.generateContent({ config: { abortSignal } })` and Express client disconnect events (`req.on('aborted')` / `res.on('close')`), releasing concurrency slots (`MAX_CONCURRENT_AI_REQUESTS`) at most once and only after the underlying provider promise settles. **Important limitation**: per `@google/genai` SDK documentation, `AbortSignal` provides client-side / transport-level cancellation only and does **not** guarantee cancellation of server-side Gemini processing or associated billing once Google's backend has accepted the request.
+ - **CORS Allowlist & Same-Origin Production Support**: Configurable `ALLOWED_ORIGINS` (defaults to local Vite/Express origins) with same-origin `Origin`/`Host` matching in production, `1mb` JSON payload cap, security headers, and centralized error handling that redacts credentials and stack traces.
+-- **Bounded Rate Limiting & Reverse-Proxy Handling**: Configurable per-IP rate limiting (`AI_RATE_LIMIT_MAX`, `AI_RATE_LIMIT_WINDOW_MS`) with bounded IP tracking and periodic stale-entry pruning, plus `GEMINI_TIMEOUT_MS` (default `45000`ms). `TRUST_PROXY=false` by default so spoofed `X-Forwarded-For` headers cannot bypass rate limiting; set `TRUST_PROXY=true` only behind a trusted reverse proxy.
++- **Bounded Rate Limiting & Reverse-Proxy Handling**: Configurable per-IP rate limiting (`AI_RATE_LIMIT_MAX`, `AI_RATE_LIMIT_WINDOW_MS`) with bounded IP tracking and periodic stale-entry pruning, plus `GEMINI_TIMEOUT_MS` (default `120000`ms). `TRUST_PROXY=false` by default so spoofed `X-Forwarded-For` headers cannot bypass rate limiting; set `TRUST_PROXY=true` only behind a trusted reverse proxy.
+ - **4-Tier Prompt Trust Boundaries**: Separates Tier 1/2 trusted system and operation instructions from Tier 3 (`UNTRUSTED_USER_PROVIDED_DATA`) and Tier 4 (`UNTRUSTED_AI_GENERATED_REFERENCE_DATA`) structured JSON envelopes with angle-bracket escaping (`&lt;` / `&gt;`).
+ - **Public Deployment Note**: For multi-user or public internet deployment (versus a private local deployment), add user authentication (e.g., OAuth/JWT session middleware), per-user rate limiting, shared Redis-backed concurrency/rate stores, `TRUST_PROXY=true` (if behind a proxy), and HTTPS termination before exposing `/api/ai/*` publicly.
+ 
+@@ -36,13 +36,13 @@ An AI-powered career application assistant built specifically for **OnlineJobs.p
+ See `.env.example` for all supported configuration variables:
+ 
+ - `GEMINI_API_KEY`: Server-side Google Gemini API key.
+-- `GEMINI_MODEL`: Default Gemini model name (default `gemini-2.5-flash`).
++- `GEMINI_MODEL`: Default Gemini model name (default `gemini-4-hydrogen`).
+ - `PORT`: Express server port (default `3001`).
+ - `ALLOWED_ORIGINS`: Comma-separated CORS allowlist (defaults to local Vite and Express origins).
+ - `AI_RATE_LIMIT_MAX`: Maximum `/api/ai/*` requests per window per IP (default `30`).
+ - `AI_RATE_LIMIT_WINDOW_MS`: Rate-limit window in milliseconds (default `60000`).
+ - `MAX_CONCURRENT_AI_REQUESTS`: Maximum concurrent in-flight Gemini calls (default `4`).
+-- `GEMINI_TIMEOUT_MS`: Per-request Gemini API timeout in milliseconds (default `45000`).
++- `GEMINI_TIMEOUT_MS`: Per-request Gemini API timeout in milliseconds (default `120000`).
+ - `TRUST_PROXY`: Set to `true` only when deployed behind a trusted reverse proxy (default `false`).
+ 
+ ## Quick Start
+diff --git a/server/routes/ai.ts b/server/routes/ai.ts
+index fe4286f..29153ca 100644
+--- a/server/routes/ai.ts
++++ b/server/routes/ai.ts
+@@ -1,3 +1,4 @@
++import { ThinkingLevel } from '@google/genai';
+ import { Router, type Request, type Response } from 'express';
+ import { z } from 'zod';
+ import { createRateLimiter, redactSensitiveText } from '../middleware/security.js';
+@@ -228,6 +229,7 @@ aiRouter.post('/ai/analyze-job', async (req: Request, res: Response) => {
+       prompt,
+       responseSchema: jobAnalysisGeminiSchema,
+       zodSchema: jobAnalysisZodSchema,
++      thinkingLevel: ThinkingLevel.LOW,
+       settings: parsed.data.settings,
+       abortSignal: signal,
+     });
+@@ -267,6 +269,7 @@ aiRouter.post('/ai/match-candidate', async (req: Request, res: Response) => {
+       prompt,
+       responseSchema: candidateMatchGeminiSchema,
+       zodSchema: candidateMatchZodSchema,
++      thinkingLevel: ThinkingLevel.LOW,
+       settings: parsed.data.settings,
+       abortSignal: signal,
+     });
+diff --git a/server/services/geminiService.ts b/server/services/geminiService.ts
+index 15b6a73..df69690 100644
+--- a/server/services/geminiService.ts
++++ b/server/services/geminiService.ts
+@@ -272,6 +272,8 @@ export async function generateStructured<T>(params: {
+   settings?: Partial<AISettings>;
+   maxRetries?: number;
+   timeoutMs?: number;
++  /** Gemini 4 reasoning depth. Lower levels respond faster. */
++  thinkingLevel?: ThinkingLevel;
+   abortSignal?: AbortSignal;
+   /** Optional injectable runner for deterministic unit testing */
+   customRunner?: (ctx: { abortSignal: AbortSignal }) => Promise<{ text?: string }>;
+@@ -348,6 +350,7 @@ export async function generateStructured<T>(params: {
+       };
+       params.abortSignal?.addEventListener('abort', onOuterAbort, { once: true });
+ 
++      const startedAt = Date.now();
+       try {
+         activeProviderPromises++;
+         const rawProviderPromise = params.customRunner
+@@ -362,7 +365,7 @@ export async function generateStructured<T>(params: {
+                 responseMimeType: 'application/json',
+                 responseSchema: params.responseSchema,
+                 ...(model.startsWith('gemini-4')
+-                  ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }
++                  ? { thinkingConfig: { thinkingLevel: params.thinkingLevel ?? ThinkingLevel.MEDIUM } }
+                   : {}),
+                 abortSignal: attemptController.signal,
+               },
+@@ -417,8 +420,11 @@ export async function generateStructured<T>(params: {
+           );
+         }
+ 
++        console.log(`[gemini] ${model} succeeded in ${Date.now() - startedAt}ms`);
+         return validated.data;
+       } catch (err) {
++        const code = err instanceof GeminiServiceError ? err.code : 'PROVIDER_ERROR';
++        console.warn(`[gemini] ${model} ${code} after ${Date.now() - startedAt}ms (attempt ${attempt + 1})`);
+         if (params.abortSignal?.aborted) {
+           lastError = new GeminiServiceError(
+             'Request aborted due to client disconnect (client-side transport cancelled; server-side Gemini processing is not guaranteed to stop).',
+diff --git a/src/App.tsx b/src/App.tsx
+index 8593dd4..c77d246 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -34,6 +34,7 @@ import {
+   saveCandidateProfile,
+ } from './storage/db';
+ import type {
++  JobAnalysis,
+   AiOperationType,
+   AISettings,
+   ApplicationRecord,
+@@ -333,6 +334,9 @@ export function App() {
+     }
+   };
+ 
++  // Keeps a finished job analysis so a failed match step can retry without repeating it
++  const analysisCacheRef = useRef<{ key: string; analysis: JobAnalysis } | null>(null);
++
+   const handleAnalyzeJob = async () => {
+     const snapshotApp = activeAppRef.current;
+     const targetAppId = snapshotApp.id;
+@@ -351,11 +355,20 @@ export function App() {
+         profile: startProfile,
+       });
+ 
+-      const analysis = await analyzeJobPosting(
++      const cacheKey = JSON.stringify([
++        targetAppId,
+         snapshotApp.jobPosting,
+-        settings,
+-        op.controller.signal
+-      );
++        settings.model,
++      ]);
++      const analysis =
++        analysisCacheRef.current?.key === cacheKey
++          ? analysisCacheRef.current.analysis
++          : await analyzeJobPosting(
++              snapshotApp.jobPosting,
++              settings,
++              op.controller.signal
++            );
++      analysisCacheRef.current = { key: cacheKey, analysis };
+       const match = await matchCandidateToJob(
+         analysis,
+         startProfile,
+@@ -420,6 +433,7 @@ export function App() {
+       });
+ 
+       await persistAppRecord(merged);
++      analysisCacheRef.current = null;
+       if (activeAppRef.current.id === targetAppId) {
+         setSection('job-analysis');
+       }
