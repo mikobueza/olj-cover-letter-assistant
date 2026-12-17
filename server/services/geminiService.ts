@@ -272,6 +272,8 @@ export async function generateStructured<T>(params: {
   settings?: Partial<AISettings>;
   maxRetries?: number;
   timeoutMs?: number;
+  /** Gemini 4 reasoning depth. Lower levels respond faster. */
+  thinkingLevel?: ThinkingLevel;
   abortSignal?: AbortSignal;
   /** Optional injectable runner for deterministic unit testing */
   customRunner?: (ctx: { abortSignal: AbortSignal }) => Promise<{ text?: string }>;
@@ -348,6 +350,7 @@ export async function generateStructured<T>(params: {
       };
       params.abortSignal?.addEventListener('abort', onOuterAbort, { once: true });
 
+      const startedAt = Date.now();
       try {
         activeProviderPromises++;
         const rawProviderPromise = params.customRunner
@@ -362,7 +365,7 @@ export async function generateStructured<T>(params: {
                 responseMimeType: 'application/json',
                 responseSchema: params.responseSchema,
                 ...(model.startsWith('gemini-4')
-                  ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }
+                  ? { thinkingConfig: { thinkingLevel: params.thinkingLevel ?? ThinkingLevel.MEDIUM } }
                   : {}),
                 abortSignal: attemptController.signal,
               },
@@ -417,8 +420,11 @@ export async function generateStructured<T>(params: {
           );
         }
 
+        console.log(`[gemini] ${model} succeeded in ${Date.now() - startedAt}ms`);
         return validated.data;
       } catch (err) {
+        const code = err instanceof GeminiServiceError ? err.code : 'PROVIDER_ERROR';
+        console.warn(`[gemini] ${model} ${code} after ${Date.now() - startedAt}ms (attempt ${attempt + 1})`);
         if (params.abortSignal?.aborted) {
           lastError = new GeminiServiceError(
             'Request aborted due to client disconnect (client-side transport cancelled; server-side Gemini processing is not guaranteed to stop).',

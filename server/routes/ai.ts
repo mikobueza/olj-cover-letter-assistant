@@ -1,3 +1,4 @@
+import { ThinkingLevel } from '@google/genai';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { createRateLimiter, redactSensitiveText } from '../middleware/security.js';
@@ -228,6 +229,7 @@ aiRouter.post('/ai/analyze-job', async (req: Request, res: Response) => {
       prompt,
       responseSchema: jobAnalysisGeminiSchema,
       zodSchema: jobAnalysisZodSchema,
+      thinkingLevel: ThinkingLevel.LOW,
       settings: parsed.data.settings,
       abortSignal: signal,
     });
@@ -267,6 +269,7 @@ aiRouter.post('/ai/match-candidate', async (req: Request, res: Response) => {
       prompt,
       responseSchema: candidateMatchGeminiSchema,
       zodSchema: candidateMatchZodSchema,
+      thinkingLevel: ThinkingLevel.LOW,
       settings: parsed.data.settings,
       abortSignal: signal,
     });

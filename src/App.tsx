@@ -34,6 +34,7 @@ import {
   saveCandidateProfile,
 } from './storage/db';
 import type {
+  JobAnalysis,
   AiOperationType,
   AISettings,
   ApplicationRecord,
@@ -333,6 +334,9 @@ export function App() {
     }
   };
 
+  // Keeps a finished job analysis so a failed match step can retry without repeating it
+  const analysisCacheRef = useRef<{ key: string; analysis: JobAnalysis } | null>(null);
+
   const handleAnalyzeJob = async () => {
     const snapshotApp = activeAppRef.current;
     const targetAppId = snapshotApp.id;
@@ -351,11 +355,20 @@ export function App() {
         profile: startProfile,
       });
 
-      const analysis = await analyzeJobPosting(
+      const cacheKey = JSON.stringify([
+        targetAppId,
         snapshotApp.jobPosting,
-        settings,
-        op.controller.signal
-      );
+        settings.model,
+      ]);
+      const analysis =
+        analysisCacheRef.current?.key === cacheKey
+          ? analysisCacheRef.current.analysis
+          : await analyzeJobPosting(
+              snapshotApp.jobPosting,
+              settings,
+              op.controller.signal
+            );
+      analysisCacheRef.current = { key: cacheKey, analysis };
       const match = await matchCandidateToJob(
         analysis,
         startProfile,
@@ -420,6 +433,7 @@ export function App() {
       });
 
       await persistAppRecord(merged);
+      analysisCacheRef.current = null;
       if (activeAppRef.current.id === targetAppId) {
         setSection('job-analysis');
       }

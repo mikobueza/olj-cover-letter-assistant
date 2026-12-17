@@ -27,7 +27,7 @@ An AI-powered career application assistant built specifically for **OnlineJobs.p
 - **Server-Side API Key**: Prefers `GEMINI_API_KEY` in server `.env`. Any optional session key entered in AI Settings is kept in React memory for the current browser session only—never saved to `localStorage`, IndexedDB, or JSON exports.
 - **Client-Side Gemini Cancellation & Exact-Once Concurrency Accounting**: Connects `AbortController`/`AbortSignal` to `@google/genai` `models.generateContent({ config: { abortSignal } })` and Express client disconnect events (`req.on('aborted')` / `res.on('close')`), releasing concurrency slots (`MAX_CONCURRENT_AI_REQUESTS`) at most once and only after the underlying provider promise settles. **Important limitation**: per `@google/genai` SDK documentation, `AbortSignal` provides client-side / transport-level cancellation only and does **not** guarantee cancellation of server-side Gemini processing or associated billing once Google's backend has accepted the request.
 - **CORS Allowlist & Same-Origin Production Support**: Configurable `ALLOWED_ORIGINS` (defaults to local Vite/Express origins) with same-origin `Origin`/`Host` matching in production, `1mb` JSON payload cap, security headers, and centralized error handling that redacts credentials and stack traces.
-- **Bounded Rate Limiting & Reverse-Proxy Handling**: Configurable per-IP rate limiting (`AI_RATE_LIMIT_MAX`, `AI_RATE_LIMIT_WINDOW_MS`) with bounded IP tracking and periodic stale-entry pruning, plus `GEMINI_TIMEOUT_MS` (default `45000`ms). `TRUST_PROXY=false` by default so spoofed `X-Forwarded-For` headers cannot bypass rate limiting; set `TRUST_PROXY=true` only behind a trusted reverse proxy.
+- **Bounded Rate Limiting & Reverse-Proxy Handling**: Configurable per-IP rate limiting (`AI_RATE_LIMIT_MAX`, `AI_RATE_LIMIT_WINDOW_MS`) with bounded IP tracking and periodic stale-entry pruning, plus `GEMINI_TIMEOUT_MS` (default `120000`ms). `TRUST_PROXY=false` by default so spoofed `X-Forwarded-For` headers cannot bypass rate limiting; set `TRUST_PROXY=true` only behind a trusted reverse proxy.
 - **4-Tier Prompt Trust Boundaries**: Separates Tier 1/2 trusted system and operation instructions from Tier 3 (`UNTRUSTED_USER_PROVIDED_DATA`) and Tier 4 (`UNTRUSTED_AI_GENERATED_REFERENCE_DATA`) structured JSON envelopes with angle-bracket escaping (`&lt;` / `&gt;`).
 - **Public Deployment Note**: For multi-user or public internet deployment (versus a private local deployment), add user authentication (e.g., OAuth/JWT session middleware), per-user rate limiting, shared Redis-backed concurrency/rate stores, `TRUST_PROXY=true` (if behind a proxy), and HTTPS termination before exposing `/api/ai/*` publicly.
 
@@ -36,13 +36,13 @@ An AI-powered career application assistant built specifically for **OnlineJobs.p
 See `.env.example` for all supported configuration variables:
 
 - `GEMINI_API_KEY`: Server-side Google Gemini API key.
-- `GEMINI_MODEL`: Default Gemini model name (default `gemini-2.5-flash`).
+- `GEMINI_MODEL`: Default Gemini model name (default `gemini-4-hydrogen`).
 - `PORT`: Express server port (default `3001`).
 - `ALLOWED_ORIGINS`: Comma-separated CORS allowlist (defaults to local Vite and Express origins).
 - `AI_RATE_LIMIT_MAX`: Maximum `/api/ai/*` requests per window per IP (default `30`).
 - `AI_RATE_LIMIT_WINDOW_MS`: Rate-limit window in milliseconds (default `60000`).
 - `MAX_CONCURRENT_AI_REQUESTS`: Maximum concurrent in-flight Gemini calls (default `4`).
-- `GEMINI_TIMEOUT_MS`: Per-request Gemini API timeout in milliseconds (default `45000`).
+- `GEMINI_TIMEOUT_MS`: Per-request Gemini API timeout in milliseconds (default `120000`).
 - `TRUST_PROXY`: Set to `true` only when deployed behind a trusted reverse proxy (default `false`).
 
 ## Quick Start
